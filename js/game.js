@@ -467,6 +467,16 @@ window.SHIP_GAME = (function () {
     if (wrn) wrn.textContent = '';
     document.getElementById('waitRoomCode').textContent = state.selectedRoomCode;
     document.getElementById('waitImpCount').textContent = `🗡️ ${state.matchImpostorCount} Impostor${state.matchImpostorCount > 1 ? 'es' : ''}`;
+    const startBtn = document.getElementById('btnWaitStartNow');
+    if (startBtn) {
+      startBtn.classList.remove('hidden');
+      startBtn.disabled = false;
+      startBtn.textContent = '▶️ Iniciar Partida';
+    }
+    const switchBtn = document.getElementById('btnWaitSwitchMap');
+    if (switchBtn) switchBtn.classList.remove('hidden');
+    const waitHint = document.querySelector('#waitingHud .waiting-hint');
+    if (waitHint) waitHint.innerHTML = 'Ande livremente pela sala (WASD / Setas / Arraste) · <b>E</b> nos terminais';
     updateWaitingHud();
 
     document.getElementById('waitingHud').classList.remove('hidden');
@@ -3692,10 +3702,22 @@ window.SHIP_GAME = (function () {
     document.getElementById('waitingHud').classList.remove('hidden');
     document.getElementById('waitRoomCode').textContent = room.code;
     document.getElementById('waitImpCount').textContent = `🗡️ ${room.impostors} Impostor${room.impostors > 1 ? 'es' : ''}`;
+    const isHost = NET.isHost();
     const startBtn = document.getElementById('btnWaitStartNow');
     if (startBtn) {
-      startBtn.disabled = !NET.isHost();
-      startBtn.textContent = NET.isHost() ? '▶️ Iniciar Partida Online' : '⏳ Aguardando Host...';
+      startBtn.classList.toggle('hidden', !isHost);
+      startBtn.disabled = !isHost;
+      startBtn.textContent = '▶️ Iniciar Partida Online';
+    }
+    const switchBtn = document.getElementById('btnWaitSwitchMap');
+    if (switchBtn) {
+      switchBtn.classList.toggle('hidden', !isHost);
+    }
+    const waitHint = document.querySelector('#waitingHud .waiting-hint');
+    if (waitHint) {
+      waitHint.innerHTML = isHost
+        ? 'Ande livremente pela sala (WASD / Setas / Arraste) · <b>E</b> nos terminais'
+        : '⏳ Aguardando o <b>Host</b> iniciar a partida... · Ande livremente pela sala (WASD / Setas)';
     }
     updateWaitingHud();
     state.phase = 'waiting';
