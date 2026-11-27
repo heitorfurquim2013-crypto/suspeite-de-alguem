@@ -220,21 +220,69 @@ window.SHIP_GAME = (function () {
     list.innerHTML = '';
     const isAnyLoading = state.lobbyRooms.some(r => r.loading);
 
-    const liveRooms = NET.isOnline() ? NET.getPublicRooms().filter(r => {
-      const mapOk = state.lobbyFilterMap === 'all' || r.mapId === state.lobbyFilterMap;
-      const impOk = state.lobbyFilterImp === 'any' || Number(state.lobbyFilterImp) === Number(r.impostors);
-      return mapOk && impOk;
-    }) : [];
-    const combined = [...liveRooms, ...state.lobbyRooms];
+    // When connected to the REAL Global Online Server, show ONLY real online rooms (ZERO fake bot rooms!)
+    if (NET.isOnline()) {
+      const liveRooms = NET.getPublicRooms().filter(r => {
+        const mapOk = state.lobbyFilterMap === 'all' || r.mapId === state.lobbyFilterMap;
+        const impOk = state.lobbyFilterImp === 'any' || Number(state.lobbyFilterImp) === Number(r.impostors);
+        return mapOk && impOk;
+      });
+      if (liveRooms.length === 0) {
+        list.innerHTML = `
+          <div style="text-align:center;padding:38px 20px;color:#dce8f8">
+            <div style="font-size:34px;margin-bottom:8px">🌍🐦</div>
+            <strong style="font-size:17px;color:#6ef2a5">Servidor Online Global Conectado!</strong>
+            <p style="margin-top:8px;color:#a8bfd9;font-size:14px">Nenhuma sala pública aberta agora. Clique em <b>➕ Criar Sala Online</b> abaixo para criar uma sala 100% com jogadores reais (sem IAs)!</p>
+          </div>
+        `;
+        return;
+      }
+      liveRooms.forEach(room => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.id = `lobbyRow_${room.code}`;
+        btn.className = 'lobby-room-row';
+        const isMansion = room.mapId === 'mansion';
+        btn.innerHTML = `
+          <div class="lobby-room-left">
+            <div class="room-badge-wrap">
+              <div class="room-orb">${isMansion ? SVG_MANSION_BADGE : SVG_SHIP_BADGE}</div>
+            </div>
+            <div class="room-host-wrap">
+              <div class="room-meta-pills">
+                <span class="room-code-pill" style="background:#0f3d26;border-color:#50ef39;color:#6ef2a5">🌐 ONLINE</span>
+                <span class="room-code-pill">ID: ${room.code}</span>
+                <span class="room-map-pill ${isMansion ? 'mansion' : ''}">${isMansion ? '🏠 A Casa (2 Andares)' : '🚢 SS Virado (2 Andares)'}</span>
+              </div>
+            </div>
+          </div>
+          <div class="lobby-room-right">
+            <span class="room-imp-stat">${room.impostors} ${SVG_IMP_ICON}</span>
+            <span class="room-players-stat">${room.players}/${room.maxPlayers} ${SVG_CREW_ICON}</span>
+          </div>
+        `;
+        btn.onclick = () => {
+          AUDIO.click();
+          NET.joinRoom({
+            code: room.code,
+            name: state.playerName,
+            colorId: state.selectedColorId,
+            hatId: state.selectedHatId
+          });
+        };
+        list.appendChild(btn);
+      });
+      return;
+    }
 
-    combined.forEach(room => {
+    // Offline / Local mode fallback (bots)
+    state.lobbyRooms.forEach(room => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.id = `lobbyRow_${room.code}`;
       btn.className = 'lobby-room-row' + (room.loading ? ' loading' : '');
       btn.disabled = isAnyLoading && !room.loading;
       const isMansion = room.mapId === 'mansion';
-      const onlineTag = room.online ? `<span class="room-code-pill" style="background:#0f3d26;border-color:#50ef39;color:#6ef2a5">🌐 ONLINE</span>` : '';
       btn.innerHTML = `
         <div class="lobby-room-left">
           <div class="room-badge-wrap">
@@ -247,7 +295,6 @@ window.SHIP_GAME = (function () {
           </div>
           <div class="room-host-wrap">
             <div class="room-meta-pills">
-              ${onlineTag}
               <span class="room-code-pill">ID: ${room.code}</span>
               <span class="room-map-pill ${isMansion ? 'mansion' : ''}">${isMansion ? '🏠 A Casa (2 Andares)' : '🚢 SS Virado (2 Andares)'}</span>
             </div>
@@ -258,19 +305,7 @@ window.SHIP_GAME = (function () {
           <span class="room-players-stat">${room.players}/${room.maxPlayers} ${SVG_CREW_ICON}</span>
         </div>
       `;
-      btn.onclick = () => {
-        if (room.online && NET.isOnline()) {
-          AUDIO.click();
-          NET.joinRoom({
-            code: room.code,
-            name: state.playerName,
-            colorId: state.selectedColorId,
-            hatId: state.selectedHatId
-          });
-        } else {
-          joinLobbyRoom(room);
-        }
-      };
+      btn.onclick = () => joinLobbyRoom(room);
       list.appendChild(btn);
     });
   }
@@ -3543,11 +3578,11 @@ window.SHIP_GAME = (function () {
         me.lastRoom = MAP.getRoomAt(me.x, me.y, me.floor || 1);
       }
 
-      // AI bots update (Shooter Mode vs Deduction Mode)
+      // AI bots update (Shooter Mode vs Deduction Mode — ZERO bots when in an online multiplayer room!)
       if (state.gameMode === 'shooter') {
         updateShooterMode(dt);
         if (state.phase === 'playing') updateHUD();
-      } else {
+      } else if (!NET.isInRoom()) {
         AI.updateBots(state, dt);
       }
 
@@ -3719,22 +3754,37 @@ window.SHIP_GAME = (function () {
     const myId = NET.getId();
     const myAssign = assignments[myId];
     startNewMatch(room.impostors || 3, 'Online', room.code, myAssign ? myAssign.roleId : null);
-    // Replace first N bots with the real remote players in the room!
+
+    // 100% REAL HUMAN PLAYERS ONLY — remove all AI bots from online rooms!
+    const me = state.me;
+    me.id = myId;
+    const onlinePlayers = [me];
     const remotes = room.players.filter(rp => rp.id !== myId);
     remotes.forEach((rp, idx) => {
-      const slot = state.players[idx + 1];
-      if (!slot) return;
-      const a = assignments[rp.id];
-      slot.id = rp.id;
-      slot.isRemote = true;
-      slot.name = rp.name;
-      slot.color = DATA.COLORS.find(c => c.id === rp.colorId) || slot.color;
-      slot.hat = DATA.HATS.find(h => h.id === rp.hatId) || slot.hat;
-      if (a && DATA.ROLES[a.roleId]) {
-        slot.role = DATA.ROLES[a.roleId];
-        slot.team = a.team;
-      }
+      const sp = MAP.SPAWN_POINTS[(idx + 1) % MAP.SPAWN_POINTS.length];
+      const a = assignments[rp.id] || { team: 'crew', roleId: 'detetive' };
+      const roleObj = DATA.ROLES[a.roleId] || DATA.ROLES.detetive;
+      onlinePlayers.push({
+        id: rp.id,
+        isHuman: false,
+        isRemote: true,
+        name: rp.name,
+        color: DATA.COLORS.find(c => c.id === rp.colorId) || DATA.COLORS[(idx + 2) % DATA.COLORS.length],
+        hat: DATA.HATS.find(h => h.id === rp.hatId) || DATA.HATS[0],
+        team: a.team || roleObj.team,
+        role: roleObj,
+        floor: 1,
+        x: sp.x, y: sp.y,
+        radius: 15, speed: 230, facing: 0, moving: false, walkPhase: 0,
+        alive: true, inVent: false, stunTimer: 0,
+        lastRoom: 'Sala de Jantar', memory: { sightings: {} }
+      });
     });
+    state.players = onlinePlayers;
+    // Re-render role reveal canvas with ONLY the real online players!
+    const rc = document.getElementById('roleRevealCanvas');
+    if (rc) RENDER.renderRoleReveal(rc, state);
+    updateHUD();
   });
 
   NET.on('player:moved', d => {
