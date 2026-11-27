@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
+  <title>Suspeite de Alguém</title>
+  <link rel="stylesheet" href="css/style.css?v=31" />
+</head>
+
+<body>
+  <div id="app">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- HUD (In-Game) -->
+    <div id="hud" class="hidden">
+      <!-- Top Left: Tasks & Room -->
+      <div class="hud-top-left">
+        <div class="task-panel">
+          <div class="task-header">
+            <span id="taskCountLabel">Tarefas 0/8</span>
+            <span id="coinsBadge" class="coins-badge" title="Moedas">🪙 <span id="coinsAmount">120</span></span>
+          </div>
+          <div class="task-bar-bg">
+            <div id="taskBarFill" class="task-bar-fill"></div>
+          </div>
+          <div id="taskMiniList" class="task-mini-list"></div>
+        </div>
+        <div id="sabotageBanner" class="sabotage-banner hidden">
+          ⚠️ <span id="sabotageText">SABOTAGEM ATIVA!</span>
+          <span id="sabotageTimer">45s</span>
+        </div>
+      </div>
+
+      <!-- Top Center: Current Room & Role -->
+      <div class="hud-top-center">
+        <div id="roomNameBadge" class="room-badge">⚓ Sala de Jantar</div>
+        <div id="roleHudBadge" class="role-badge">🔍 Detetive</div>
+      </div>
+
+      <!-- Top Right: Minimap & Quick Buttons -->
+      <div class="hud-top-right">
+        <div class="minimap-wrap" id="minimapWrap" title="Abrir Mapa Completo (M)">
+          <canvas id="minimapCanvas" width="210" height="115"></canvas>
+          <span class="minimap-hint">MAPA [M]</span>
+        </div>
+        <div class="hud-icon-row">
+          <button id="btnPlayerBag" class="hud-pill-btn" title="Mochila / Jogador">🎒 JOGADOR</button>
+          <button id="btnShopHud" class="hud-pill-btn" title="Loja do Navio">🛒 Loja</button>
+          <button id="btnWardrobeHud" class="hud-pill-btn" title="Guarda-roupa">🧥</button>
+          <button id="btnMute" class="hud-pill-btn" title="Som">🔊</button>
+          <button id="btnMenuHud" class="hud-pill-btn" title="Menu Principal">☰</button>
+        </div>
+      </div>
+
+      <!-- Bottom Left: Virtual Drag Indicator / Status -->
+      <div class="hud-bottom-left">
+        <div id="statusToast" class="status-toast hidden"></div>
+        <div class="controls-legend">
+          WASD/Setas/Arraste: Mover · <b>E</b> Usar · <b>R</b> Reportar · <b>Q</b> Eliminar · <b>F</b> Habilidade ·
+          <b>V</b> Passagem · <b>G</b> Glock · <b>M</b> Mapa · <b>F2</b> Debug
+        </div>
+      </div>
+
+      <!-- Bottom Right: Action Buttons -->
+      <div class="hud-bottom-right" id="actionButtons">
+        <button id="actUse" class="action-btn btn-use" disabled>
+          <span class="act-icon">✋</span>
+          <span class="act-label">Usar</span>
+          <span class="act-key">E</span>
+        </button>
+        <button id="actReport" class="action-btn btn-report" disabled>
+          <span class="act-icon">📢</span>
+          <span class="act-label">Reportar</span>
+          <span class="act-key">R</span>
+        </button>
+        <button id="actAbility" class="action-btn btn-ability">
+          <span class="act-icon">✨</span>
+          <span class="act-label" id="actAbilityLabel">Habilidade</span>
+          <span class="act-key">F</span>
+          <span class="act-cd hidden" id="cdAbility"></span>
+        </button>
+        <button id="actVent" class="action-btn btn-vent hidden">
+          <span class="act-icon">🕳️</span>
+          <span class="act-label">Passagem</span>
+          <span class="act-key">V</span>
+        </button>
+        <button id="actKill" class="action-btn btn-kill hidden" disabled>
+          <span class="act-icon">🗡️</span>
+          <span class="act-label">Eliminar</span>
+          <span class="act-key">Q</span>
+          <span class="act-cd hidden" id="cdKill"></span>
+        </button>
+        <button id="actSabotage" class="action-btn btn-sabotage hidden">
+          <span class="act-icon">💣</span>
+          <span class="act-label">Sabotar</span>
+          <span class="act-key">X</span>
+          <span class="act-cd hidden" id="cdSabotage"></span>
+        </button>
+        <button id="actGlock" class="action-btn btn-glock hidden">
+          <span class="act-icon">🔫</span>
+          <span class="act-label">Glock</span>
+          <span class="act-key">G</span>
+          <span class="act-cd hidden" id="cdGlock"></span>
+        </button>
+      </div>
+
+      <!-- Vent Destination Picker -->
+      <div id="ventOverlay" class="vent-overlay hidden">
+        <div class="vent-card">
+          <h4>🕳️ Passagem Secreta do Navio</h4>
+          <p>Escolha a escotilha de destino ou aperte <b>V</b> para sair:</p>
+          <div id="ventButtons" class="vent-buttons"></div>
+          <button id="btnVentExit" class="btn-secondary">Sair aqui (V)</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- TITLE SCREEN (Classic Among Us Space Menu) -->
+    <div id="titleScreen" class="overlay-screen au-title-screen">
+      <div id="auVersionCorner" class="au-version-corner">v2.0.26 · Suspeite de Alguém</div>
+
+      <div class="au-title-center">
+        <!-- Iconic white hand-drawn outline logo with Crewmate-shaped emblem -->
+        <div class="au-logo-wrap">
+          <svg class="au-logo-svg" viewBox="0 0 820 120" xmlns="http://www.w3.org/2000/svg"
+            aria-label="Suspeite de Alguém">
+            <!-- Original Bird Emblem -->
+            <g transform="translate(10, 14)" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round"
+              stroke-linejoin="round">
+              <path d="M44 16 C64 16 74 30 74 48 C74 68 60 80 42 80 C22 80 12 66 12 48 C12 28 24 16 44 16 Z" />
+              <path d="M36 16 C32 4 42 4 46 14 C52 6 58 10 52 18" />
+              <path d="M72 40 L88 47 L72 54" />
+              <circle cx="56" cy="38" r="5" fill="#ffffff" />
+              <path d="M24 50 C20 62 36 66 44 56" />
+              <path d="M34 80 V92 M50 80 V92" />
+            </g>
+            <!-- Tall hand-drawn white outline letters -->
+            <text id="auLogoText" x="112" y="88" fill="none" stroke="#ffffff" stroke-width="2.8" stroke-linejoin="round"
+              font-family="'Trebuchet MS', 'Segoe UI', sans-serif" font-size="56" font-weight="300"
+              letter-spacing="2.5">SUSPEITE DE ALGUÉM</text>
+          </svg>
+          <div id="auLogoSub" class="au-logo-sub">🚢 SS VIRADO · 30 ÁREAS · 2 ANDARES · 15 JOGADORES</div>
+        </div>
+
+        <!-- Stacked classic black & white rounded buttons -->
+        <div class="au-menu-buttons">
+          <div class="au-mode-quick-row" id="titleModePicker">
+            <button type="button" class="au-mode-chip active" data-mode="deduction">🔍 Descobrir quem está
+              mentindo</button>
+            <button type="button" class="au-mode-chip" data-mode="shooter">🔫 Modo de Tiro 3D</button>
+          </div>
+          <div class="au-map-quick-row" id="titleMapPicker">
+            <button type="button" class="au-map-chip active" data-map="ship">🚢 SS Virado (2 Andares)</button>
+            <button type="button" class="au-map-chip" data-map="mansion">🏠 A Casa (2 Andares)</button>
+          </div>
+          <button id="btnPlay" class="au-btn au-btn-main">ONLINE</button>
+          <button id="btnHowToPlay" class="au-btn au-btn-sub">COMO JOGAR</button>
+
+          <!-- 3 Iconic Circular Buttons matching screenshot -->
+          <div class="au-circle-row">
+            <button id="btnOpenSettings" class="au-circle-btn au-circle-silver" title="Configurações & Nome">
+              <svg viewBox="0 0 36 36" width="32" height="32" fill="#20252e">
+                <path
+                  d="M18 12.2a5.8 5.8 0 1 0 0 11.6 5.8 5.8 0 0 0 0-11.6zm11.8 7.5l2.5-1.7-2.2-3.8-2.9.6a10.4 10.4 0 0 0-2.1-1.2l-.6-2.9h-4.4l-.6 2.9c-.7.3-1.4.7-2.1 1.2l-2.9-.6-2.2 3.8 2.5 1.7a9.7 9.7 0 0 0 0 2.5l-2.5 1.7 2.2 3.8 2.9-.6c.6.5 1.3.9 2.1 1.2l.6 2.9h4.4l.6-2.9c.7-.3 1.4-.7 2.1-1.2l2.9.6 2.2-3.8-2.5-1.7c.1-.8.1-1.7 0-2.5z"
+                  transform="translate(0,-3)" />
+              </svg>
+            </button>
+            <button id="btnOpenWardrobe" class="au-circle-btn au-circle-silver" title="Guarda-roupa (Cores e Chapéus)">
+              <svg viewBox="0 0 36 36" width="32" height="32" fill="none">
+                <circle cx="17" cy="19" r="10" fill="#232a36" stroke="#101318" stroke-width="2" />
+                <path d="M26 17 L32 19.5 L26 22 Z" fill="#ff9f1c" stroke="#101318" stroke-width="1.6" />
+                <circle cx="21" cy="16.5" r="2.2" fill="#ffffff" />
+                <circle cx="21.6" cy="16.5" r="1.1" fill="#101318" />
+              </svg>
+            </button>
+            <button id="btnOpenShop" class="au-circle-btn au-circle-green" title="Loja do SS Virado">
+              <svg viewBox="0 0 36 36" width="30" height="30" fill="#0d5918">
+                <rect x="7" y="19" width="6" height="10" rx="1" />
+                <rect x="15" y="10" width="6" height="19" rx="1" />
+                <rect x="23" y="15" width="6" height="14" rx="1" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- HOW TO PLAY MODAL -->
+    <div id="howToPlayModal" class="modal-backdrop hidden">
+      <div class="modal-card modal-wide">
+        <div class="modal-header">
+          <h2>📖 Como Jogar — Suspeite de Alguém</h2>
+          <button class="modal-close" data-close="howToPlayModal">✕</button>
+        </div>
+        <p class="modal-sub">
+          Onze hóspedes a bordo do gigantesco transatlântico <b>SS Virado</b> (30 áreas em 2 andares!), até três
+          impostores infiltrados, cada um com um papel especial. Conclua as <b>8 tarefas</b> ou descubra quem são os
+          assassinos antes que eliminem todo mundo!
+        </p>
+        <div class="intro-controls" style="text-align:left">
+          • <b>Mover</b>: WASD, setas ou arraste na tela.<br />
+          • <b>E</b>: Usar tarefas, câmeras CFTV, Botão de Emergência (Sala de Jantar) e <b>🛗 Elevador</b> (1º ↔ 2º
+          Andar).<br />
+          • <b>R</b>: Reportar corpo encontrado · <b>Q</b>: Impostor elimina hóspede.<br />
+          • <b>F</b>: Habilidade exclusiva do seu papel · <b>V</b>: Tubos de ventilação ligados (1º e 2º Andar).<br />
+          • <b>G</b>: Atirar com a Glock (comprada na Loja) · <b>M</b>: Planta completa dos 2 andares · <b>F2</b>:
+          Debug.<br />
+          • <b>Reuniões</b>: O botão vermelho da Sala de Jantar pode ser usado 2 vezes por partida. No chat, os outros
+          hóspedes respondem às suas perguntas e acusações!
+        </div>
+      </div>
+    </div>
+
+    <!-- SETTINGS MODAL (Nome, Papel, Som) -->
+    <div id="settingsModal" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2>⚙️ Configurações</h2>
+          <button class="modal-close" data-close="settingsModal">✕</button>
+        </div>
+        <div class="title-options" style="flex-direction:column;align-items:stretch;gap:14px">
+          <label class="opt-item" style="justify-content:space-between;gap:10px">
+            Nome do Jogador:
+            <div style="display:flex;gap:8px;align-items:center">
+              <input id="inputPlayerName" type="text" value="JOGADOR" maxlength="18" />
+              <button type="button" id="btnSaveName" class="btn-primary" style="padding:8px 14px;white-space:nowrap">💾
+                Salvar</button>
+            </div>
+          </label>
+          <div id="saveNameFeedback" class="hidden"
+            style="color:#6ef2a5;font-size:13px;font-weight:700;text-align:right">✅ Nome salvo!</div>
+          <button id="btnSettingsMute" class="btn-secondary">🔊 Som: Ligado</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- LOBBY / ROOM BROWSER SCREEN (Among Us Style + Bolinhas Loading) -->
+    <div id="lobbyBrowserScreen" class="overlay-screen lobby-screen hidden">
+      <div class="lobby-shell">
+        <div class="lobby-top-filters">
+          <div class="lobby-filter-row">
+            <span class="lobby-filter-label">Mapa:</span>
+            <div class="lobby-imp-group" id="lobbyMapFilters">
+              <button type="button" class="lobby-map-btn" data-map="all">🌐 Todos</button>
+              <button type="button" class="lobby-map-btn active" data-map="ship">🚢 SS Virado (2 Andares)</button>
+              <button type="button" class="lobby-map-btn" data-map="mansion">🏠 A Casa (2 Andares)</button>
+            </div>
+          </div>
+          <div class="lobby-filter-row lobby-compact-row">
+            <div class="lobby-filter-inline">
+              <span class="lobby-filter-label">Impostores:</span>
+              <div class="lobby-imp-group" id="lobbyImpFilters">
+                <button type="button" class="lobby-imp-btn" data-imp="any">Qualquer</button>
+                <button type="button" class="lobby-imp-btn" data-imp="1">1</button>
+                <button type="button" class="lobby-imp-btn" data-imp="2">2</button>
+                <button type="button" class="lobby-imp-btn active" data-imp="3">3</button>
+              </div>
+            </div>
+            <div class="lobby-filter-inline">
+              <span class="lobby-filter-label" style="min-width:auto">Chat:</span>
+              <select id="lobbyChatLang" class="lobby-chat-select">
+                <option value="Português" selected>Português</option>
+                <option value="English">English</option>
+                <option value="Español">Español</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="lobby-board-wrap">
+          <div class="lobby-board">
+            <div id="lobbyRoomsList" class="lobby-rooms-list"></div>
+          </div>
+          <button id="btnRefreshRooms" class="lobby-refresh-btn" title="Atualizar lista de salas">↻</button>
+        </div>
+
+        <!-- Bottom Loading Bar with the 3 Bolinhas when connecting to a selected room -->
+        <div id="lobbyLoadingBar" class="lobby-loading-bar hidden">
+          <div class="bolinhas-loader" aria-hidden="true">
+            <span class="bolinha b1"></span>
+            <span class="bolinha b2"></span>
+            <span class="bolinha b3"></span>
+          </div>
+          <div class="lobby-loading-text">
+            <strong id="lobbyLoadingTitle">Entrando na sala...</strong>
+            <small id="lobbyLoadingSub">Carregando transatlântico SS Virado (22 áreas)</small>
+          </div>
+        </div>
+
+        <div class="lobby-footer">
+          <button id="btnLobbyBack" class="btn-secondary">← Voltar ao Menu</button>
+          <button id="btnCreateOnlineRoom" class="btn-accent">➕ Criar Sala Online</button>
+          <button id="btnSearchMatch" class="btn-primary">🔎 Buscar Partida</button>
+          <span id="lobbyNetBadge" class="lobby-map-tag">🖥️ Modo Local (Bots)</span>
+          <span id="lobbyMapTag" class="lobby-map-tag">🚢 Mapa: SS Virado (2 Andares) · 15 Jogadores</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- BUSCAR PARTIDA POR ID MODAL -->
+    <div id="searchRoomModal" class="modal-backdrop hidden">
+      <div class="modal-card search-room-card">
+        <div class="modal-header">
+          <h2>🔎 Buscar Partida por ID</h2>
+          <button class="modal-close" data-close="searchRoomModal">✕</button>
+        </div>
+        <p class="modal-sub">Digite o <b>ID da sala</b> exibido na lista de salas para entrar diretamente nela:</p>
+        <form id="searchRoomForm" class="search-room-form">
+          <input id="inputRoomCode" class="room-code-input" type="text" placeholder="EX: AB12CD" maxlength="8"
+            autocomplete="off" />
+          <div id="searchRoomError" class="search-room-error hidden"></div>
+          <div class="search-room-actions">
+            <button type="submit" id="btnJoinByCode" class="btn-primary btn-big">Entrar</button>
+            <button type="button" class="btn-secondary modal-close-inline"
+              data-close="searchRoomModal">Cancelar</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- WAITING ROOM HUD (Cabine de Embarque pré-partida) -->
+    <div id="waitingHud" class="waiting-hud hidden">
+      <div class="waiting-top-bar">
+        <div class="waiting-room-info">
+          <span class="waiting-title">Sala de Espera<strong id="waitRoomName"></strong></span>
+          <span class="waiting-code-tag">ID: <strong id="waitRoomCode">AB12CD</strong></span>
+        </div>
+        <div class="waiting-counters">
+          <span id="waitPlayerCount" class="wait-pill">👥 10/15</span>
+          <span id="waitImpCount" class="wait-pill wait-pill-red">🗡️ 3 Impostores</span>
+        </div>
+      </div>
+
+      <div id="waitCountdownBanner" class="wait-countdown-banner hidden">
+        ⏳ Sala cheia! Iniciando seleção de papéis em <strong id="waitCountdownNum">5</strong>s...
+      </div>
+
+      <div class="waiting-bottom-bar">
+        <div class="waiting-left-actions">
+          <button id="btnWaitLeave" class="btn-secondary">🚪 Sair da Sala</button>
+          <button id="btnWaitSwitchMap" class="btn-accent">🗺️ Trocar Mapa</button>
+          <button id="btnWaitWardrobe" class="btn-secondary">🧥 Guarda-roupa</button>
+          <button id="btnWaitShop" class="btn-secondary">🛒 Loja</button>
+        </div>
+        <div class="waiting-hint">Ande livremente pela sala (WASD / Setas / Arraste) · <b>E</b> nos terminais</div>
+        <button id="btnWaitStartNow" class="btn-primary btn-big">▶️ Iniciar Partida</button>
+      </div>
+    </div>
+
+    <!-- ROLE REVEAL SPLASH (Authentic Among Us IMPOSTOR / TRIPULANTE 15-player V-formation!) -->
+    <div id="roleSplash" class="overlay-screen hidden" style="background:#000000">
+      <div class="au-reveal-shell">
+        <canvas id="roleRevealCanvas" width="900" height="410"></canvas>
+        <div class="au-reveal-meta">
+          <div id="splashRoleName" class="au-reveal-role">🔍 Detetive</div>
+          <p id="splashRoleDesc" class="au-reveal-desc"></p>
+          <button id="btnStartMatch" class="btn-primary btn-big">🚢 Começar Partida</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MEETING MODAL -->
+    <div id="meetingModal" class="overlay-screen hidden">
+      <div class="meeting-card">
+        <div class="meeting-header">
+          <div>
+            <h2>🔔 Reunião de Emergência</h2>
+            <div id="meetingReason" class="meeting-sub">Botão de emergência pressionado!</div>
+          </div>
+          <div class="meeting-timer-box">
+            <span id="meetingPhaseLabel">DISCUSSÃO & VOTAÇÃO</span>
+            <strong id="meetingTimer">75s</strong>
+          </div>
+        </div>
+
+        <div class="meeting-body">
+          <!-- Left: Players & Voting -->
+          <div class="meeting-players-col">
+            <div id="meetingPlayersGrid" class="meeting-players-grid"></div>
+            <div class="meeting-vote-footer">
+              <button id="btnSkipVote" class="btn-secondary">⏭️ Pular Voto (Skip)</button>
+            </div>
+          </div>
+
+          <!-- Right: Interactive AI Chat -->
+          <div class="meeting-chat-col">
+            <div class="chat-title">💬 Chat da Reunião (os hóspedes respondem!)</div>
+            <div id="meetingChatLog" class="chat-log"></div>
+            <div id="quickChatRow" class="quick-chat-row"></div>
+            <form id="meetingChatForm" class="chat-form">
+              <input id="meetingChatInput" type="text"
+                placeholder="Ex: Onde estava o Vermelho? Eu vi o Roxo na Cozinha..." autocomplete="off" />
+              <button type="submit" class="btn-primary">Enviar</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- EJECTION SCREEN -->
+    <div id="ejectionScreen" class="overlay-screen hidden">
+      <div class="ejection-card">
+        <canvas id="ejectionCanvas" width="600" height="240"></canvas>
+        <h2 id="ejectionText">Ninguém foi lançado ao mar.</h2>
+        <p id="ejectionSub"></p>
+      </div>
+    </div>
+
+    <!-- 5 DEATH CUTSCENE ANIMATIONS OVERLAY -->
+    <div id="deathAnimScreen" class="overlay-screen hidden" style="background:rgba(12,2,4,0.92);z-index:70">
+      <div class="ejection-card" style="max-width:800px;width:96%">
+        <div id="deathAnimBadge" class="title-badge"
+          style="border-color:#ff4d5a;color:#ff9aa4;background:rgba(160,18,32,0.28)">☠️ ANIMAÇÃO DE MORTE</div>
+        <canvas id="deathAnimCanvas" width="760" height="340"
+          style="width:100%;height:auto;border-radius:16px;border:2.5px solid #ff4d5a;box-shadow:0 0 40px rgba(255,40,60,0.45);margin-bottom:12px"></canvas>
+        <h2 id="deathAnimTitle" style="color:#ff5c6c;font-size:28px;margin-bottom:4px">VOCÊ FOI ELIMINADO!</h2>
+        <p id="deathAnimSub" style="color:#ffd6da;font-size:14.5px">Agora você é um Fantasma — ainda pode concluir suas
+          tarefas!</p>
+      </div>
+    </div>
+
+    <!-- SABOTAGE MODAL -->
+    <div id="sabotageModal" class="modal-backdrop hidden">
+      <div class="modal-card modal-wide">
+        <div class="modal-header">
+          <h2 id="sabModalTitle">💣 Sabotagem</h2>
+          <button class="modal-close" data-close="sabotageModal">✕</button>
+        </div>
+        <p class="modal-sub">Escolha um sistema do transatlântico para sabotar e criar caos entre os hóspedes:</p>
+        <div class="sabotage-grid">
+          <button class="sab-option" data-sab="lights">
+            <span class="sab-ico">💡</span>
+            <strong>Apagão Elétrico</strong>
+            <small>Reduz drasticamente a visão dos inocentes até consertarem no Gerador Elétrico.</small>
+          </button>
+          <button class="sab-option" data-sab="boiler">
+            <span class="sab-ico">🔥</span>
+            <strong>Sobrecarga na Caldeira</strong>
+            <small>Contagem crítica de 55s! Precisa estabilizar Sala das Caldeiras e Casa de Máquinas.</small>
+          </button>
+          <button class="sab-option" data-sab="hull">
+            <span class="sab-ico">🌊</span>
+            <strong>Vazamento no Casco</strong>
+            <small>Inundação crítica de 55s! Precisa selar a comporta no Porão de Carga.</small>
+          </button>
+          <button class="sab-option" data-sab="comms">
+            <span class="sab-ico">📡</span>
+            <strong>Interferência no Rádio</strong>
+            <small>Desativa o minimapa e marcadores de tarefas até repararem em Rádio & Comunicações.</small>
+          </button>
+          <button class="sab-option" data-sab="doors">
+            <span class="sab-ico">🚪</span>
+            <strong>Trancar Comportas</strong>
+            <small>Sela portas próximas por 12 segundos para isolar vítimas.</small>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- WARDROBE MODAL -->
+    <div id="wardrobeModal" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2>🧥 Guarda-roupa</h2>
+          <button class="modal-close" data-close="wardrobeModal">✕</button>
+        </div>
+        <p class="modal-sub">Escolha a cor do seu personagem. Se outro hóspede já estiver com ela, vocês trocam.</p>
+        <div id="wardrobePreview" class="wardrobe-preview">
+          <canvas id="wardrobeCanvas" width="120" height="120"></canvas>
+          <div>
+            <div id="wardrobeColorName" class="wardrobe-name">Azul Marinho</div>
+            <div id="wardrobeHatName" class="wardrobe-hat">Chapéu: Nenhum</div>
+          </div>
+        </div>
+        <h4 class="section-mini">Cores dos Hóspedes</h4>
+        <div id="colorGrid" class="color-grid"></div>
+        <h4 class="section-mini">Chapéus & Acessórios</h4>
+        <div id="hatGrid" class="hat-grid"></div>
+      </div>
+    </div>
+
+    <!-- WEAPON SHOP MODAL (LOJA DE ARMAS DO MODO DE TIRO 3D) -->
+    <div id="weaponShopModal" class="modal-backdrop hidden">
+      <div class="modal-card modal-wide">
+        <div class="modal-header">
+          <h2>🔫 Loja de Armas — Modo de Tiro 3D</h2>
+          <div class="shop-balance">Saldo: 🪙 <span id="weaponShopCoins">120</span></div>
+          <button class="modal-close" data-close="weaponShopModal">✕</button>
+        </div>
+        <p class="modal-sub">Compre e equipe armas mais poderosas! Ganhe <b>+45 🪙</b> a cada eliminação no Modo de Tiro
+          3D (ou aperte <b>1-6</b> para trocar de arma).</p>
+        <div id="weaponShopGrid" class="shop-grid"></div>
+      </div>
+    </div>
+
+    <!-- SHOP MODAL -->
+    <div id="shopModal" class="modal-backdrop hidden">
+      <div class="modal-card modal-wide">
+        <div class="modal-header">
+          <h2>🛒 Loja do Transatlântico</h2>
+          <div class="shop-balance">Saldo: 🪙 <span id="shopCoins">120</span></div>
+          <button class="modal-close" data-close="shopModal">✕</button>
+        </div>
+        <p class="modal-sub">Compre equipamentos especiais para sobreviver (ou dominar) a viagem. Ganhe moedas
+          concluindo tarefas ou vencendo partidas!</p>
+        <div id="shopGrid" class="shop-grid"></div>
+      </div>
+    </div>
+
+    <!-- PLAYER BAG MODAL -->
+    <div id="bagModal" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2>🎒 JOGADOR — Dossiê & Mochila</h2>
+          <button class="modal-close" data-close="bagModal">✕</button>
+        </div>
+        <div id="bagRoleInfo" class="bag-role-box"></div>
+        <h4 class="section-mini">Itens Equipados</h4>
+        <div id="bagItemsList" class="bag-items-list"></div>
+        <h4 class="section-mini">Suas 8 Tarefas no Navio</h4>
+        <div id="bagTasksList" class="bag-tasks-list"></div>
+      </div>
+    </div>
+
+    <!-- TASK MINIGAME MODAL -->
+    <div id="taskModal" class="modal-backdrop hidden">
+      <div class="modal-card task-modal-card">
+        <div class="modal-header">
+          <h2 id="taskModalTitle">🔧 Tarefa</h2>
+          <button class="modal-close" data-close="taskModal">✕</button>
+        </div>
+        <p id="taskModalSubtitle" class="modal-sub"></p>
+        <div id="taskModalBody" class="task-modal-body"></div>
+      </div>
+    </div>
+
+    <!-- SECURITY CAMERAS MODAL -->
+    <div id="camModal" class="modal-backdrop hidden">
+      <div class="modal-card modal-wide">
+        <div class="modal-header">
+          <h2 id="camModalTitle">📹 Câmeras de Segurança — SS Virado</h2>
+          <button class="modal-close" data-close="camModal">✕</button>
+        </div>
+        <div class="cam-viewport-wrap">
+          <canvas id="camCanvas" width="680" height="360"></canvas>
+          <div id="camOverlayLabel" class="cam-overlay-label">● REC — CAM 01</div>
+        </div>
+        <div id="camButtons" class="cam-buttons"></div>
+      </div>
+    </div>
+
+    <!-- FULL SHIP BLUEPRINT MAP MODAL -->
+    <div id="fullMapModal" class="modal-backdrop hidden">
+      <div class="modal-card modal-xl">
+        <div class="modal-header">
+          <h2 id="fullMapTitle">🗺️ Planta Completa — SS Virado</h2>
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+            <div id="fullMapFloorBtns" style="display:flex;gap:6px;flex-wrap:wrap"></div>
+            <button class="modal-close" data-close="fullMapModal">✕</button>
+          </div>
+        </div>
+        <div class="fullmap-wrap">
+          <canvas id="fullMapCanvas" width="960" height="480"></canvas>
+        </div>
+        <div class="fullmap-legend">
+          <span>🟢 Você</span>
+          <span>🟡 Tarefas Pendentes</span>
+          <span>🔴 Sabotagem</span>
+          <span>🛗 Elevador</span>
+          <span>🟣 Tubos de Ventilação Ligados (🩵 = troca de andar)</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- IMPOSTOR OVO (SHAPESHIFTER) TARGET PICKER MODAL -->
+    <div id="ovoModal" class="modal-backdrop hidden">
+      <div class="modal-card modal-wide">
+        <div class="modal-header">
+          <h2>🥚 Impostor Ovo — Escolher Disfarce</h2>
+          <button class="modal-close" data-close="ovoModal">✕</button>
+        </div>
+        <p class="modal-sub">Escolha um tripulante vivo para se transformar dentro de um <b>ovo transparente</b> por 15
+          segundos:</p>
+        <div id="ovoTargetsGrid" class="ovo-targets-grid"></div>
+      </div>
+    </div>
+
+    <!-- 5-FLOOR MANSION ELEVATOR PICKER MODAL -->
+    <div id="elevatorModal" class="modal-backdrop hidden">
+      <div class="modal-card elevator-panel-card">
+        <div class="modal-header">
+          <h2>🛗 Painel do Elevador</h2>
+          <button class="modal-close" data-close="elevatorModal">✕</button>
+        </div>
+        <p class="modal-sub">Escolha o andar de destino (tempo de viagem: <b>7 segundos</b>):</p>
+        <div id="elevatorFloorButtons" class="elevator-floor-grid"></div>
+      </div>
+    </div>
+
+    <!-- DEBUG PANEL (F2) -->
+    <div id="debugPanel" class="debug-panel hidden">
+      <div class="debug-header">
+        <strong>🛠️ DEBUG [F2]</strong>
+        <button id="btnCloseDebug">✕</button>
+      </div>
+      <div class="debug-body">
+        <label><input type="checkbox" id="dbgRevealRoles" /> Revelar Papéis & Impostores</label>
+        <label><input type="checkbox" id="dbgFullLight" /> Visão Total (Sem Névoa)</label>
+        <label><input type="checkbox" id="dbgShowNodes" /> Mostrar Nós de IA & Passagens</label>
+        <div class="debug-row">
+          <button id="dbgAddCoins">+200 🪙</button>
+          <button id="dbgFinishTask">Concluir 1 Tarefa</button>
+        </div>
+        <div class="debug-row">
+          <button id="dbgForceMeeting">Chamar Reunião</button>
+          <button id="dbgKillNearest">Testar Eliminação</button>
+        </div>
+        <div class="debug-row">
+          <button id="dbgTestDeath">🎬 Ver Morte (1..5)</button>
+          <button id="dbgBecomeOvo">🥚 Virar Impostor Ovo</button>
+        </div>
+        <label>Teletransportar para Sala:
+          <select id="dbgTeleportRoom"></select>
+        </label>
+        <div id="dbgStats" class="debug-stats"></div>
+      </div>
+    </div>
+
+    <!-- GAME OVER SCREEN -->
+    <div id="gameOverScreen" class="overlay-screen hidden">
+      <div class="gameover-card">
+        <div id="goBanner" class="go-banner">VITÓRIA DOS INOCENTES!</div>
+        <p id="goReason" class="go-reason"></p>
+        <div id="goReward" class="go-reward"></div>
+        <div id="goRoster" class="go-roster"></div>
+        <div class="title-actions">
+          <button id="btnPlayAgain" class="btn-primary btn-big">🚢 Nova Viagem</button>
+          <button id="btnBackTitle" class="btn-secondary">Menu Principal</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Socket.IO client (automatically served by multiplayer-server.js on Render / Node!) -->
+  <script src="/socket.io/socket.io.js"></script>
+  <!-- Scripts in dependency order (works offline via file:// and online via Node/Render!) -->
+  <script src="js/data.js?v=31"></script>
+  <script src="js/audio.js?v=31"></script>
+  <script src="js/shipMap.js?v=31"></script>
+  <script src="js/mansionMap.js?v=31"></script>
+  <script src="js/battlefieldMap.js?v=31"></script>
+  <script src="js/ai.js?v=31"></script>
+  <script src="js/minigames.js?v=31"></script>
+  <script src="js/renderer.js?v=31"></script>
+  <script src="js/shooter3d.js?v=31"></script>
+  <script src="js/multiplayer.js?v=31"></script>
+  <script src="js/game.js?v=31"></script>
+</body>
+
+</html>
