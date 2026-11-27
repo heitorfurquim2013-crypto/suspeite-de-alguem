@@ -471,6 +471,8 @@ window.SHIP_GAME = (function () {
     if (startBtn) {
       startBtn.classList.remove('hidden');
       startBtn.disabled = false;
+      startBtn.style.opacity = '';
+      startBtn.style.cursor = '';
       startBtn.textContent = '▶️ Iniciar Partida';
     }
     const switchBtn = document.getElementById('btnWaitSwitchMap');
@@ -3432,6 +3434,10 @@ window.SHIP_GAME = (function () {
     AUDIO.click();
     if (NET.isInRoom()) {
       if (!NET.isHost()) { toast('Aguardando o dono da sala iniciar!'); return; }
+      if (state.waitingPlayers.length < 5) {
+        toast(`👥 É necessário no mínimo 5 jogadores para iniciar (${state.waitingPlayers.length}/5)!`, 3.5);
+        return;
+      }
       NET.startMatch();
       return;
     }
@@ -3703,11 +3709,17 @@ window.SHIP_GAME = (function () {
     document.getElementById('waitRoomCode').textContent = room.code;
     document.getElementById('waitImpCount').textContent = `🗡️ ${room.impostors} Impostor${room.impostors > 1 ? 'es' : ''}`;
     const isHost = NET.isHost();
+    const playerCount = room.players.length;
+    const canStart = isHost && playerCount >= 5;
     const startBtn = document.getElementById('btnWaitStartNow');
     if (startBtn) {
       startBtn.classList.toggle('hidden', !isHost);
-      startBtn.disabled = !isHost;
-      startBtn.textContent = '▶️ Iniciar Partida Online';
+      startBtn.disabled = !canStart;
+      startBtn.style.opacity = canStart ? '' : '0.55';
+      startBtn.style.cursor = canStart ? '' : 'not-allowed';
+      startBtn.textContent = canStart
+        ? '▶️ Iniciar Partida Online'
+        : `🔒 Mín. 5 jogadores (${playerCount}/5)`;
     }
     const switchBtn = document.getElementById('btnWaitSwitchMap');
     if (switchBtn) {
